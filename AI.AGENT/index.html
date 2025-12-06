@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNJB AI&DS Email Task Manager (Demo)</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        /* Simple scrollbar for email/task lists */
+        .sidebar-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .sidebar-scroll::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1; /* slate-300 */
+            border-radius: 3px;
+        }
+        .sidebar-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        /* Ensure layout takes full height */
+        html, body {
+            height: 100%;
+            overflow: hidden;
+        }
+        /* --- NEW: Priority Dot Styles --- */
+        .priority-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        .priority-High { background-color: #ef4444; } /* red-500 */
+        .priority-Medium { background-color: #f59e0b; } /* amber-500 */
+        .priority-Low { background-color: #22c55e; } /* green-500 */
+
+        /* NEW: Style for quick reply buttons */
+        .quick-reply-btn {
+            @apply rounded-full bg-slate-200 px-3 py-1 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2;
+        }
+        .quick-reply-btn:disabled {
+            @apply opacity-50 cursor-not-allowed;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 font-sans antialiased">
+    <div class="flex h-screen overflow-hidden bg-white">
+        
+        <!-- === Navigation Sidebar === -->
+        <nav class="flex w-20 flex-col items-center space-y-6 border-r border-slate-200 bg-slate-50 py-6">
+            <!-- Logo (SNJB Placeholder) -->
+            <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 text-white font-bold">
+                SNJB
+            </div>
+            
+            <!-- Inbox Button (Active) -->
+            <button onclick="showView('inbox')" id="btn-inbox" class="flex h-12 w-12 flex-col items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 transition-colors duration-200">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-6 w-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.12-1.58H6.88a2.25 2.25 0 00-2.12 1.58L2.35 13.177a2.25 2.25 0 00-.1.661z" />
+                </svg>
+                <span class="text-xs font-medium">Inbox</span>
+            </button>
+            
+            <!-- Tasks Button -->
+            <button onclick="showView('tasks')" id="btn-tasks" class="group flex h-12 w-12 flex-col items-center justify-center rounded-lg text-slate-500 transition-colors duration-200 hover:bg-slate-200">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-6 w-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span class="text-xs font-medium">Tasks</span>
+            </button>
+        </nav>
+
+        <!-- === Main App View === -->
+        <main class="flex-1 flex-col overflow-hidden" id="inbox-view">
+            <div class="flex h-full">
+                <!-- Email List Column -->
+                <div class="flex w-full max-w-xs flex-col border-r border-slate-200 md:w-1/4">
+                    <div class="border-b border-slate-200 p-4">
+                        <h1 class="text-xl font-bold text-slate-800">AI&DS Inbox</h1>
+                        <p id="unread-count" class="text-sm text-slate-500">5 unread messages</p>
+                        <!-- NEW: Search Bar -->
+                        <input type="text" id="search-bar" placeholder="Search emails..." class="mt-3 w-full rounded-md border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                    </div>
+                    <div class="sidebar-scroll flex-1 overflow-y-auto" id="email-list-container">
+                        <!-- Email list items will be injected here by JS -->
+                    </div>
+                </div>
+
+                <!-- Email Content Column -->
+                <div class="sidebar-scroll flex-1 overflow-y-auto p-6 md:p-8" id="email-content-container">
+                    <!-- Default view -->
+                    <div id="email-default-view" class="flex h-full flex-col items-center justify-center text-slate-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-24 w-24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+                        </svg>
+                        <p class="mt-4 text-lg">Select an email to read</p>
+                    </div>
+                    <!-- Email content will be injected here -->
+                </div>
+            </div>
+        </main>
+
+        <!-- === Tasks View (Hidden by default) === -->
+        <main class="flex-1 flex-col overflow-y-auto p-6 md:p-8" id="tasks-view" style="display: none;">
+            <div class="mx-auto max-w-3xl">
+                <!-- NEW: Header with New Task Button -->
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-3xl font-bold text-slate-800">Your Tasks</h1>
+                        <p class="mt-1 text-slate-500">All tasks generated from your AI&DS emails.</p>
+                    </div>
+                    <button onclick="showManualTaskForm()" class="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-5 w-5 mr-2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                        </svg>
+                        New Task
+                    </button>
+                </div>
+
+                <!-- NEW: Manual Task Form (hidden) -->
+                <div id="manual-task-form" class="mt-6 rounded-lg border border-slate-300 bg-white p-4 shadow-sm" style="display: none;">
+                    <h3 class="text-lg font-medium leading-6 text-slate-900">Add a new task</h3>
+                    <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="task-title" class="block text-sm font-medium text-slate-700">Task Title</label>
+                            <input type="text" id="task-title" class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                        </div>
+                        <div>
+                            <label for="task-due" class="block text-sm font-medium text-slate-700">Due Date / Time</label>
+                            <input type="text" id="task-due" placeholder="e.g., Tomorrow at 10am" class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                        </div>
+                        <div class="sm:col-span-2">
+                             <label for="task-priority" class="block text-sm font-medium text-slate-700">Priority</label>
+                             <select id="task-priority" class="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                                 <option>Low</option>
+                                 <option selected>Medium</option>
+                                 <option>High</option>
+                             </select>
+                        </div>
+                    </div>
+                    <div class="mt-4 flex justify-end space-x-3">
+                        <button onclick="hideManualTaskForm()" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2">Cancel</button>
+                        <button onclick="addManualTask()" class="rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">Save Task</button>
+                    </div>
+                </div>
+
+                <!-- Task list container -->
+                <div id="task-list-container" class="mt-8 space-y-4">
+                    <!-- Task list items will be injected here -->
+                </div>
+            </div>
+        </main>
+
+        <!-- === Toast Notification (Hidden by default) === -->
+        <div id="toast" class="absolute bottom-6 right-6 flex items-center rounded-lg bg-green-600 px-4 py-3 text-white shadow-lg transition-all duration-300 translate-x-[200%]">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-6 w-6">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="toast-message" class="ml-2 font-medium">Task created successfully!</span>
+        </div>
+
+    </div>
+
+    <script>
+        // === MOCK DATA (AI&DS Specific) ===
+        // This simulates the data coming from your Python backend
+        const mockEmails = [
+            {
+                id: 1,
+                sender: "Prof. Joshi (s.joshi@snjb.edu.in)",
+                subject: "ML Mid-Term Exam Schedule",
+                body: "Hi SE AI&DS students,\n\nJust a reminder that your mid-term exam for Machine Learning (ML) is scheduled for next Monday at 11:00 AM in the AI Lab.\n\nBest,\nProf. Joshi",
+                read: false // NEW
+            },
+            {
+                id: 2,
+                sender: "AI&DS HOD (hod.aids@snjb.edu.in)",
+                subject: "Workshop: Data Ethics in AI",
+                body: "Dear students,\n\nThe AI&DS department is hosting a mandatory workshop on 'Data Ethics in AI' this Wednesday. All students are required to attend at 2:00 PM in the Main Seminar Hall.",
+                read: false // NEW
+            },
+            {
+                id: 3,
+                sender: "SNJB Library (library@snjb.edu.in)",
+                subject: "Overdue Book Reminder: 'Pattern Recognition'",
+                body: "This is an automated notice that your book 'Pattern Recognition' is now overdue. Please return it to the library front desk by tomorrow, 5th Nov, to avoid fines.",
+                read: false // NEW
+            },
+            {
+                id: 4,
+                sender: "Aarav Patil (aarav.p@snjb-student.in)",
+                subject: "Project Group Meeting - Deep Learning",
+                body: "Hey team, my schedule is clear. Can we please meet this Friday at 1:30 PM in the AI Lab to finalize our model architecture?",
+                read: false // NEW
+            },
+            {
+                id: 5,
+                sender: "Admin Office (admin@snjb.edu.in)",
+                subject: "Action Required: Fee Payment Deadline",
+                body: "Dear student, this is a reminder that the final deadline for payment of this semester's tuition fees is 15th November. Please pay via the student portal.",
+                read: false // NEW
+            }
+        ];
+
+        // This holds the tasks we create
+        let createdTasks = [];
+
+        // === "AI" INTENT ANALYSIS (AI&DS Specific) ===
+        // This is a simple regex-based function to find tasks
+        function findIntent(email) {
+            const body = email.body.toLowerCase();
+            let match;
+
+            // Rule 1: Mid-Term Exam
+            match = body.match(/mid-term exam for (.*) is scheduled for (.*) at (.*) in (.*)\./i);
+            if (match) {
+                return {
+                    title: `${match[1].split('(')[0].trim()} Mid-Term Exam`, // "Machine Learning (ML)" -> "Machine Learning"
+                    due: `${match[2]} at ${match[3]}`,
+                    from: email.sender,
+                    priority: "High", // NEW
+                    replies: ["Thank you, I will be there.", "Can I get more details?", "Received."] // NEW
+                };
+            }
+
+            // Rule 2: Workshop/Guest Lecture
+            match = body.match(/(workshop|guest lecture) on (.*) (this (friday|saturday|sunday|monday|tuesday|wednesday|thursday)).*at (.*\d{1,2}:\d{2} ?(am|pm))/i);
+            if (match) {
+                let title = email.subject.split(': ')[1]; // "Workshop: Data Ethics in AI"
+                return {
+                    title: `Attend Workshop: ${title}`,
+                    due: `${match[3]} at ${match[5]}`,
+                    from: email.sender,
+                    priority: "High", // NEW (mandatory)
+                    replies: ["Confirmed.", "I cannot attend.", "Thanks for the info."] // NEW
+                };
+            }
+            
+            // Rule 3: Library Overdue
+            match = body.match(/return it to the library.*by (tomorrow.*|.*\d{1,2}th \w+)/i);
+            if (match) {
+                let bookMatch = email.subject.match(/'(.*?)'/); // Find text in single quotes
+                let taskName = "Return overdue library book";
+                if (bookMatch) {
+                    taskName = `Return book: ${bookMatch[1]}`;
+                }
+                return {
+                    title: taskName,
+                    due: match[1].split(',')[0], // Clean up "tomorrow, 5th Nov"
+                    from: email.sender,
+                    priority: "Medium", // NEW
+                    replies: ["Will return it today.", "Okay, thanks."] // NEW
+                };
+            }
+            
+            // Rule 4: Student Meeting
+            match = body.match(/meet (this (friday|saturday|sunday|monday|tuesday|wednesday|thursday)) at (\d{1,2}:\d{2} ?(am|pm))/i);
+            if (match) {
+                 return {
+                    title: `Project Group Meeting - Deep Learning`,
+                    due: `${match[1]} at ${match[3]}`,
+                    from: email.sender,
+                    priority: "Low", // NEW
+                    replies: ["Sounds good!", "I'm not free then.", "What's the agenda?"] // NEW
+                };
+            }
+            
+            // Rule 5: Fee Payment
+            match = body.match(/deadline for payment.*is (\d{1,2}th \w+)/i);
+             if (match) {
+                 return {
+                    title: "Pay Semester Tuition Fees",
+                    due: `By ${match[1]}`,
+                    from: email.sender,
+                    priority: "High", // NEW
+                    replies: ["Paid.", "Will pay soon.", "Okay."] // NEW
+                };
+            }
+
+            return null; // No intent found
+        }
+
+        // === NEW: AI Summarization Logic ===
+        function getAiSummary(email) {
+            switch (email.id) {
+                case 1:
+                    return "Prof. Joshi scheduled the ML mid-term exam for next Monday at 11:00 AM in the AI Lab.";
+                case 2:
+                    return "There is a mandatory 'Data Ethics in AI' workshop on Wednesday at 2:00 PM in the Main Seminar Hall.";
+                case 3:
+                    return "The book 'Pattern Recognition' is overdue and must be returned by tomorrow (5th Nov) to avoid a fine.";
+                case 4:
+                    return "Aarav is proposing a Deep Learning project meeting this Friday at 1:30 PM in the AI Lab to finalize the model.";
+                case 5:
+                    return "A final reminder that the semester tuition fee deadline is 15th November, payable via the student portal.";
+                default:
+                    return "This is a standard notification or message.";
+            }
+        }
+
+        // === UI RENDERING FUNCTIONS ===
+
+        // Load all emails into the left-hand list
+        function renderEmailList() {
+            const container = document.getElementById('email-list-container');
+            const searchBar = document.getElementById('search-bar');
+            container.innerHTML = ''; // Clear existing list
+
+            // NEW: Filter based on search bar
+            const searchTerm = searchBar ? searchBar.value.toLowerCase() : '';
+            const filteredEmails = mockEmails.filter(email => 
+                email.sender.toLowerCase().includes(searchTerm) ||
+                email.subject.toLowerCase().includes(searchTerm) ||
+                email.body.toLowerCase().includes(searchTerm)
+            );
+
+            // NEW: Update unread count
+            const unreadCount = mockEmails.filter(e => !e.read).length;
+            document.getElementById('unread-count').textContent = `${unreadCount} unread messages`;
+            
+            filteredEmails.forEach(email => {
+                const intent = findIntent(email);
+                const item = document.createElement('button');
+                item.className = 'w-full text-left p-4 border-b border-slate-200 hover:bg-slate-50 focus:outline-none focus:bg-indigo-50 focus:ring-2 focus:ring-indigo-500 rounded-lg';
+                item.onclick = () => selectEmail(email.id);
+                item.id = `email-btn-${email.id}`;
+                
+                let indicator = '';
+                if (intent) {
+                    // Show a small "task" icon if AI found something
+                    indicator = `<span class="ml-2 inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700">Task</span>`;
+                }
+
+                // NEW: Check read status for styling
+                const subjectClass = email.read ? 'font-normal text-slate-600' : 'font-bold text-slate-800';
+                const senderClass = email.read ? 'font-normal text-slate-600' : 'font-semibold text-slate-700';
+
+                item.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm ${senderClass} truncate">${email.sender.split('(')[0]}</span>
+                        ${indicator}
+                    </div>
+                    <p class="text-sm ${subjectClass} truncate">${email.subject}</p>
+                    <p class="text-sm text-slate-500 truncate">${email.body.split('\n')[0]}</p>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // Display a selected email in the main content area
+        function selectEmail(id) {
+            // Remove 'active' state from all buttons
+            document.querySelectorAll('#email-list-container button').forEach(btn => {
+                btn.classList.remove('bg-indigo-50', 'ring-2', 'ring-indigo-500');
+            });
+            
+            const email = mockEmails.find(e => e.id === id);
+            const container = document.getElementById('email-content-container');
+
+            // NEW: Mark as read
+            let needsListRender = false;
+            if (!email.read) {
+                email.read = true;
+                needsListRender = true;
+            }
+            
+            // Hide the default "Select an email" message
+            const defaultView = document.getElementById('email-default-view');
+            if (defaultView) {
+                defaultView.style.display = 'none';
+            }
+            
+            // Format email body to respect line breaks
+            const formattedBody = email.body.replace(/\n/g, '<br>');
+
+            let suggestionHtml = '';
+            const suggestedTask = findIntent(email);
+
+            if (suggestedTask) {
+                // Convert task object to a JSON string for the button's data attribute
+                // Need to escape single quotes for the HTML attribute
+                const taskJson = JSON.stringify(suggestedTask).replace(/'/g, "&apos;");
+
+                // NEW: Added Priority
+                suggestionHtml = `
+                    <div class="mt-6 rounded-lg border-2 border-indigo-500 bg-indigo-50 p-4 shadow-lg">
+                        <div class="flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-8 w-8 text-indigo-600">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+                            </svg>
+                            <h3 class="ml-2 text-lg font-bold text-indigo-800">AI Suggested Task</h3>
+                        </div>
+                        <p class="mt-3 text-base text-slate-700">
+                            <strong>Task:</strong> ${suggestedTask.title}
+                        </p>
+                        <p class="mt-1 text-base text-slate-700">
+                            <strong>Due:</strong> ${suggestedTask.due}
+                        </p>
+                        <p class="mt-1 text-base text-slate-700">
+                            <strong>Priority:</strong> <span class="priority-dot priority-${suggestedTask.priority}"></span> ${suggestedTask.priority}
+                        </p>
+                        <button 
+                            onclick='createTask(this, ${JSON.stringify(taskJson)})' 
+                            class="mt-4 inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-5 w-5 mr-2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                            </svg>
+                            Create Task
+                        </button>
+                        
+                        <!-- NEW: Quick Replies -->
+                        ${suggestedTask.replies && suggestedTask.replies.length > 0 ? `
+                            <p class="mt-4 text-sm font-semibold text-slate-700">AI Quick Replies:</p>
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                ${suggestedTask.replies.map(reply => `
+                                    <button 
+                                        onclick="sendQuickReply(this)"
+                                        class="quick-reply-btn">
+                                        ${reply}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }
+
+            container.innerHTML = `
+                <div class="max-w-3xl mx-auto">
+                    <!-- NEW: Summary Button -->
+                    <div class="flex justify-between items-center mb-2">
+                        <h1 class="text-2xl font-bold text-slate-900">${email.subject}</h1>
+                        <button onclick="showSummary(this, ${email.id})" class="inline-flex items-center rounded-md bg-blue-100 px-3 py-1.5 text-sm font-medium text-blue-700 shadow-sm transition-colors hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a8.001 8.001 0 00-10.856-10.856M11.25 11.25l.373.373M11.25 11.25l-1.5 1.5M12.75 12.75l.373.373M12.75 12.75l-1.5 1.5M4.572 4.572a8.001 8.001 0 0010.856 10.856m0 0l-1.5-1.5" /> <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c-1.105 0-2 .895-2 2s.895 2 2 2 2-.895 2-2-.895-2-2-2zM12 9c-1.105 0-2 .895-2 2s.895 2 2 2 2-.895 2-2-.895-2-2-2zM12 15c-1.105 0-2 .895-2 2s.895 2 2 2 2-.895 2-2-.895-2-2-2z" />
+                            </svg>
+                            AI Summary
+                        </button>
+                    </div>
+                    <p class="text-sm text-slate-600">From: <span class="font-medium">${email.sender}</span></p>
+                    
+                    <!-- NEW: Summary Box (hidden) -->
+                    <div id="ai-summary-box" style="display: none;" class="mt-4 p-4 bg-blue-50 border border-blue-300 rounded-lg shadow-sm">
+                        <h4 class="text-sm font-bold text-blue-800">AI Summary</h4>
+                        <p id="ai-summary-content" class="mt-1 text-sm text-blue-700"></p>
+                    </div>
+
+                    ${suggestionHtml} 
+                    
+                    <div class="prose prose-slate mt-8 max-w-none border-t border-slate-200 pt-6">
+                        <p>${formattedBody}</p>
+                    </div>
+                </div>
+            `;
+
+            // NEW: Re-render list if needed and re-select button
+            if (needsListRender) {
+                renderEmailList();
+            }
+            // Add 'active' state to the clicked button (must be done after render)
+            document.getElementById(`email-btn-${id}`).classList.add('bg-indigo-50', 'ring-2', 'ring-indigo-500');
+        }
+        
+        // Add the task to our list and show a notification
+        function createTask(button, taskJson) {
+            // Check if taskJson is from the button's data-task or passed directly
+            const task = taskJson ? JSON.parse(taskJson.replace(/&apos;/g, "'")) : JSON.parse(button.getAttribute('data-task').replace(/&apos;/g, "'"));
+            
+            // Avoid duplicate tasks
+            if (!createdTasks.find(t => t.title === task.title)) {
+                createdTasks.push(task);
+                // NEW: Sort tasks by priority
+                sortTasks();
+            }
+            
+            showToast('Task created successfully!');
+            
+            // Disable button if it exists
+            if (button) {
+                button.disabled = true;
+                button.classList.add('opacity-50', 'cursor-not-allowed');
+                button.innerHTML = 'Task Created';
+            }
+            
+            // Re-render the task list view (even if it's hidden)
+            renderTaskList();
+        }
+
+        // NEW: Show Summary Function
+        function showSummary(button, emailId) {
+            const email = mockEmails.find(e => e.id === emailId);
+            const summary = getAiSummary(email);
+            
+            document.getElementById('ai-summary-content').textContent = summary;
+            document.getElementById('ai-summary-box').style.display = 'block';
+            
+            button.disabled = true;
+            button.innerHTML = 'Summary Shown';
+            button.classList.add('opacity-70', 'cursor-not-allowed');
+        }
+
+        // NEW: Send Quick Reply Function
+        function sendQuickReply(button) {
+            const replyText = button.textContent;
+            showToast(`Reply sent: "${replyText}"`);
+            
+            // Disable all buttons in this group
+            button.parentElement.querySelectorAll('button').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+            });
+            // Highlight the selected one
+            button.classList.remove('bg-slate-200', 'hover:bg-slate-300');
+            button.classList.add('bg-indigo-600', 'text-white');
+        }
+
+        // NEW: Show toast notification
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toast-message');
+            
+            toastMessage.textContent = message;
+            toast.classList.remove('translate-x-[200%]');
+            toast.classList.add('translate-x-0');
+            
+            // Hide toast after 3 seconds
+            setTimeout(() => {
+                toast.classList.remove('translate-x-0');
+                toast.classList.add('translate-x-[200%]');
+            }, 3000);
+        }
+
+        // NEW: Sort tasks by priority
+        function sortTasks() {
+            const priorityOrder = { "High": 1, "Medium": 2, "Low": 3 };
+            createdTasks.sort((a, b) => {
+                return (priorityOrder[a.priority] || 3) - (priorityOrder[b.priority] || 3);
+            });
+        }
+
+        // Render all created tasks in the "Tasks" view
+        function renderTaskList() {
+            const container = document.getElementById('task-list-container');
+            container.innerHTML = ''; // Clear list
+            
+            if (createdTasks.length === 0) {
+                container.innerHTML = `
+                    <div class="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 p-12 text-center text-slate-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="h-12 w-12">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <p class="mt-2 text-lg font-medium">All tasks complete!</p>
+                        <p class="text-sm">New tasks suggested by the AI or added manually will appear here.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            createdTasks.forEach((task, index) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between rounded-lg bg-white p-4 shadow-sm border border-slate-200';
+                
+                // NEW: Added priority dot
+                const fromText = task.from ? `| <strong>From:</strong> ${task.from.split('(')[0]}` : '';
+
+                item.innerHTML = `
+                    <div>
+                        <p class="text-base font-semibold text-slate-800">${task.title}</p>
+                        <p class="text-sm text-slate-500 flex items-center">
+                            <span class="priority-dot priority-${task.priority}"></span>
+                            <strong>Due:</strong> ${task.due} ${fromText}
+                        </p>
+                    </div>
+                    <button onclick="completeTask(${index})" class="flex-shrink-0 rounded-full h-10 w-10 border border-slate-300 text-slate-400 hover:bg-green-100 hover:text-green-600 hover:border-green-300 flex items-center justify-center transition-all duration-200" title="Complete Task">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-5 w-5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                    </button>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // "Complete" a task (removes it from the list)
+        function completeTask(index) {
+            createdTasks.splice(index, 1); // Remove task from array
+            renderTaskList(); // Re-render the list
+        }
+
+        // === NEW: Manual Task Form Functions ===
+        function showManualTaskForm() {
+            document.getElementById('manual-task-form').style.display = 'block';
+        }
+
+        function hideManualTaskForm() {
+            document.getElementById('manual-task-form').style.display = 'none';
+            // Clear inputs
+            document.getElementById('task-title').value = '';
+            document.getElementById('task-due').value = '';
+            document.getElementById('task-priority').value = 'Medium';
+        }
+
+        function addManualTask() {
+            const title = document.getElementById('task-title').value;
+            const due = document.getElementById('task-due').value;
+            const priority = document.getElementById('task-priority').value;
+
+            if (!title || !due) {
+                alert('Please fill out both the task title and due date.');
+                return;
+            }
+
+            const newTask = {
+                title: title,
+                due: due,
+                priority: priority,
+                from: "Manual Entry" // Differentiate manually added tasks
+            };
+
+            createdTasks.push(newTask);
+            sortTasks();
+            renderTaskList();
+            hideManualTaskForm();
+            showToast('Manual task added!');
+        }
+
+        // === VIEW SWITCHING ===
+        function showView(viewName) {
+            const inboxView = document.getElementById('inbox-view');
+            const tasksView = document.getElementById('tasks-view');
+            const inboxBtn = document.getElementById('btn-inbox');
+            const tasksBtn = document.getElementById('btn-tasks');
+
+            if (viewName === 'inbox') {
+                inboxView.style.display = 'flex';
+                tasksView.style.display = 'none';
+                inboxBtn.classList.add('bg-indigo-100', 'text-indigo-600');
+                tasksBtn.classList.remove('bg-indigo-100', 'text-indigo-600');
+            } else {
+                inboxView.style.display = 'none';
+                tasksView.style.display = 'block';
+                inboxBtn.classList.remove('bg-indigo-100', 'text-indigo-600');
+                tasksBtn.classList.add('bg-indigo-100', 'text-indigo-600');
+                // Re-render task list every time view is switched to, to show updates
+                renderTaskList();
+            }
+        }
+
+        // === INITIALIZATION ===
+        // When the page loads, render the initial email list and task list
+        document.addEventListener('DOMContentLoaded', () => {
+            renderEmailList();
+            renderTaskList();
+
+            // NEW: Add listener for search bar
+            document.getElementById('search-bar').addEventListener('keyup', renderEmailList);
+        });
+
+    </script>
+</body>
+</html>
